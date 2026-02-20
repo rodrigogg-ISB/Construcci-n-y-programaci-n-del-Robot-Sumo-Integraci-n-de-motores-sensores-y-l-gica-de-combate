@@ -1,0 +1,163 @@
+/*******************************************************
+ * ROBOT SUMO - 4 RUEDAS (2 L298N)
+ * Driver FRONTAL (L298N#1):
+ *  IN1=D7 IN2=D4 ENA=D5(PWM) | IN3=D3 IN4=D2 ENB=D6(PWM)
+ *
+ * Driver TRASERO (L298N#2):
+ *  IN1=D12 IN2=D13 ENA=D9(PWM) | IN3=D11 IN4=D8 ENB=D10(PWM)
+ *******************************************************/
+
+#define INVERTED_DRIVE 1  // 0=Estándar, 1=Invertido
+
+const int IR_LEFT  = A0;
+const int IR_RIGHT = A1;
+const int US_TRIG = A2;
+const int US_ECHO = A3;
+
+int SPEED_ATTACK = 240;
+int SPEED_SEARCH = 180;
+int SPEED_ESCAPE = 210;
+
+int IR_ANALOG_THRESHOLD = 500;
+int ENEMY_DISTANCE_CM = 40;
+
+// --- L298N #1 (FRONTAL) ---
+const int F_IN1 = 7;
+const int F_IN2 = 4;
+const int F_IN3 = 3;
+const int F_IN4 = 2;
+const int F_ENA = 5;
+const int F_ENB = 6;
+
+// --- L298N #2 (TRASERO) ---
+const int R_IN1 = 12;
+const int R_IN2 = 13;
+const int R_IN3 = 11;
+const int R_IN4 = 8;
+const int R_ENA = 9;
+const int R_ENB = 10;
+
+void setFront(int a1, int a2, int b1, int b2, int spd) {
+  digitalWrite(F_IN1, a1); digitalWrite(F_IN2, a2);
+  digitalWrite(F_IN3, b1); digitalWrite(F_IN4, b2);
+  analogWrite(F_ENA, spd);
+  analogWrite(F_ENB, spd);
+}
+
+void setRear(int a1, int a2, int b1, int b2, int spd) {
+  digitalWrite(R_IN1, a1); digitalWrite(R_IN2, a2);
+  digitalWrite(R_IN3, b1); digitalWrite(R_IN4, b2);
+  analogWrite(R_ENA, spd);
+  analogWrite(R_ENB, spd);
+}
+
+void motorStop() {
+  setFront(LOW, LOW, LOW, LOW, 0);
+  setRear (LOW, LOW, LOW, LOW, 0);
+}
+
+void motorForward(int spd) {
+#if INVERTED_DRIVE
+  setFront(LOW, HIGH, LOW, HIGH, spd);
+  setRear (LOW, HIGH, LOW, HIGH, spd);
+#else
+  setFront(HIGH, LOW, HIGH, LOW, spd);
+  setRear (HIGH, LOW, HIGH, LOW, spd);
+#endif
+}
+
+void motorBackward(int spd) {
+#if INVERTED_DRIVE
+  setFront(HIGH, LOW, HIGH, LOW, spd);
+  setRear (HIGH, LOW, HIGH, LOW, spd);
+#else
+  setFront(LOW, HIGH, LOW, HIGH, spd);
+  setRear (LOW, HIGH, LOW, HIGH, spd);
+#endif
+}
+
+void turnLeft(int spd) {
+#if INVERTED_DRIVE
+  setFront(HIGH, LOW, LOW, HIGH, spd);
+  setRear (HIGH, LOW, LOW, HIGH, spd);
+#else
+  setFront(LOW, HIGH, HIGH, LOW, spd);
+  setRear (LOW, HIGH, HIGH, LOW, spd);
+#endif
+}
+
+void turnRight(int spd) {
+#if INVERTED_DRIVE
+  setFront(LOW, HIGH, HIGH, LOW, spd);
+  setRear (LOW, HIGH, HIGH, LOW, spd);
+#else
+  setFront(HIGH, LOW, LOW, HIGH, spd);
+  setRear (HIGH, LOW, LOW, HIGH, spd);
+#endif
+}
+
+bool readIR(int pin) {
+  int v = analogRead(pin);
+  return (v < IR_ANALOG_THRESHOLD);
+}
+
+long readDistanceCM() {
+  digitalWrite(US_TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(US_TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(US_TRIG, LOW);
+
+  long duration = pulseIn(US_ECHO, HIGH, 25000UL);
+  if (duration == 0) return 999;
+  return duration / 58;
+}
+
+void setup() {
+  pinMode(US_TRIG, OUTPUT);
+  pinMode(US_ECHO, INPUT);
+
+  pinMode(F_IN1, OUTPUT); pinMode(F_IN2, OUTPUT);
+  pinMode(F_IN3, OUTPUT); pinMode(F_IN4, OUTPUT);
+  pinMode(F_ENA, OUTPUT); pinMode(F_ENB, OUTPUT);
+
+  pinMode(R_IN1, OUTPUT); pinMode(R_IN2, OUTPUT);
+  pinMode(R_IN3, OUTPUT); pinMode(R_IN4, OUTPUT);
+  pinMode(R_ENA, OUTPUT); pinMode(R_ENB, OUTPUT);
+
+  motorStop();
+  delay(500);
+}
+
+void loop() {
+  bool L = readIR(IR_LEFT);
+  bool R = readIR(IR_RIGHT);
+
+  // Escape de borde
+  if (L && R) {
+    motorBackward(SPEED_ESCAPE); delay(250);
+    turnRight(SPEED_ESCAPE);     delay(200);
+    return;
+  }
+  if (L) {
+    motorBackward(SPEED_ESCAPE); delay(200);
+    turnRight(SPEED_ESCAPE);     delay(180);
+    return;
+  }
+  if (R) {
+    motorBackward(SPEED_ESCAPE); delay(200);
+    turnLeft(SPEED_ESCAPE);      delay(180);
+    return;
+  }
+
+  // Ataque / búsqueda
+  long d = readDistanceCM();
+  if (d <= ENEMY_DISTANCE_CM) {
+    motorForward(SPEED_ATTACK);
+  } else {
+    motorForward(SPEED_SEARCH); delay(160);
+    turnLeft(SPEED_SEARCH);     delay(120);
+  }
+
+  delay(20);
+}
